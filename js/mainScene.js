@@ -1,13 +1,13 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js';
-import { OBJLoader } from 'https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/loaders/OBJLoader.js';
+import * as THREE from 'three';
+import { OBJLoader } from '../vendor/OBJLoader.js';
+import { loadFonts } from './overlayUtils.js';
 import { CONFIG } from './config.js';
-import { createGallery, createUIButtons } from './galleryScene.js';
+import { createGallery } from './galleryScene.js';
 import { setupGalleryAnimation, cleanupGalleryAnimation } from './galleryAnimation.js';
 import { getCurrentLanguage } from './languageState.js';
 
 let scene, camera, renderer;
 let mainObject, secondObject, galleryGroup;
-let uiButtons = [];
 
 // --- ARROW VARIABLES ---
 let arrowSprite = null;
@@ -39,9 +39,10 @@ let galleryState = 'CLOSED';
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 
-init();
-animateCursor(); 
-animate();
+if (init()) {
+  animateCursor();
+  animate();
+}
 
 function init() {
   if (CONFIG.FAVICON_PATH) {
@@ -58,10 +59,17 @@ function init() {
   camera = new THREE.PerspectiveCamera(CONFIG.FOV, window.innerWidth / window.innerHeight, 0.1, 1000);
   camera.position.z = CONFIG.CAMERA_DISTANCE;
 
-  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('webgl'), antialias: true, alpha: true });
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('webgl'), antialias: true, alpha: true });
+  } catch (err) {
+    showFallback();
+    return false;
+  }
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? CONFIG.MAX_PIXEL_RATIO_TOUCH : CONFIG.MAX_PIXEL_RATIO));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setClearColor(0xffffff, 1);
-  renderer.outputColorSpace = THREE.SRGBColorSpace; 
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const ambientLight = new THREE.AmbientLight(0xffffff, CONFIG.AMBIENT_LIGHT_INTENSITY);
   scene.add(ambientLight);
@@ -78,14 +86,28 @@ function init() {
   loadModelAssets();
 
   window.addEventListener('resize', onResize);
-  window.addEventListener('mousedown', onMouseDown);
-  window.addEventListener('mousemove', onMouseMove);
-  window.addEventListener('mouseup', onMouseUp);
+  window.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
   window.addEventListener('click', onMouseClick);
+  onResize();
+  return true;
+}
+
+// No WebGL (very old device, or disabled): show contact details instead of a blank page.
+function showFallback() {
+  document.getElementById('loader')?.remove();
+  const div = document.createElement('div');
+  div.id = 'fallback';
+  div.innerHTML = `Léon River Martin-Bergot<br>product designer, Paris<br><br>
+    <a href="mailto:${CONFIG.CONTACT_LINKS.EMAIL}">${CONFIG.CONTACT_LINKS.EMAIL}</a><br>
+    <a href="${CONFIG.CONTACT_LINKS.INSTAGRAM_URL}">@neptunhuh</a>`;
+  document.body.appendChild(div);
 }
 
 function initCustomCursor() {
-  if (CONFIG.CURSOR.SIZE === 0) return;
+  if (CONFIG.CURSOR.SIZE === 0 || matchMedia('(hover: none)').matches) return;
 
   cursorEl = document.createElement('div');
   cursorEl.id = 'liquid-cursor';
@@ -166,33 +188,23 @@ function createArrowSprite() {
   scene.add(arrowSprite);
 }
 
-function createShinyMaterial(texturePath = null) {
-    const materialConfig = {
-        metalness: CONFIG.OBJECT_METALNESS || 0.1,
-        roughness: CONFIG.OBJECT_SHININESS || 0.005,
-        reflectivity: 1,
-        clearcoat: 1.0, 
-        clearcoatRoughness: 0.0
-    };
-
-    if (CONFIG.USE_TEXTURE && texturePath) {
-        // Load texture
-        const textureLoader = new THREE.TextureLoader();
-        const texture = textureLoader.load(texturePath);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        
-        // Use texture instead of color
-        materialConfig.map = texture;
-    } else {
-        // Use solid color
-        materialConfig.color = new THREE.Color(CONFIG.OBJECT_COLOR);
-    }
-
-    return new THREE.MeshPhysicalMaterial(materialConfig);
+let logoMaterial;
+function createShinyMaterial() {
+  return logoMaterial ??= new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(CONFIG.OBJECT_COLOR),
+    metalness: CONFIG.OBJECT_METALNESS,
+    roughness: CONFIG.OBJECT_ROUGHNESS,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.0,
+  });
 }
 
 function loadModelAssets() {
-  const objLoader = new OBJLoader();
+  const manager = new THREE.LoadingManager(() => {
+    document.getElementById('loader')?.remove();
+    loadFonts(); // warm up the fonts used by the project pages
+  });
+  const objLoader = new OBJLoader(manager);
 
   objLoader.load(CONFIG.MAIN_OBJECT_PATH, (obj) => {
     mainObject = obj;
@@ -204,8 +216,7 @@ function loadModelAssets() {
       z: (Math.random() - 0.5) * speed
     };
     
-    // Create material with main object texture
-    const mainMaterial = createShinyMaterial(CONFIG.MAIN_OBJECT_TEXTURE);
+    const mainMaterial = createShinyMaterial();
     mainObject.traverse(c => { if(c.isMesh) c.material = mainMaterial; });
     scene.add(mainObject);
   });
@@ -220,14 +231,15 @@ function loadModelAssets() {
       z: (Math.random() - 0.5) * speed
     };
     
-    // Create material with second object texture
-    const secondMaterial = createShinyMaterial(CONFIG.SECOND_OBJECT_TEXTURE);
+    const secondMaterial = createShinyMaterial();
     secondObject.traverse(c => { if(c.isMesh) c.material = secondMaterial; });
     scene.add(secondObject);
   });
 }
 
-function onMouseDown(e) {
+function onPointerDown(e) {
+  // ignore second fingers, and touches on the pages opened over the canvas
+  if (!e.isPrimary || e.target !== renderer.domElement) return;
   isDragging = true;
   dragStartX = e.clientX;
   dragStartY = e.clientY;
@@ -266,11 +278,16 @@ function onMouseDown(e) {
           dragTarget = secondObject;
           secondMomentum = { x: 0, y: 0 };
       }
+    } else if (e.pointerType === 'touch' && secondObject) {
+      // the logo is too thin to hit with a finger: a swipe anywhere spins the ring
+      dragTarget = secondObject;
+      secondMomentum = { x: 0, y: 0 };
     }
   }
 }
 
-function onMouseMove(e) {
+function onPointerMove(e) {
+  if (!e.isPrimary) return;
   // Update mouse vector for Raycaster
   mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
   mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -316,7 +333,9 @@ function onMouseMove(e) {
   dragDistance = Math.sqrt(totalDx * totalDx + totalDy * totalDy);
 }
 
-function onMouseUp() {
+function onPointerUp(e) {
+  if (!e.isPrimary) return;
+  if (e.pointerType === 'touch') isHoveringObject = false; // a lifted finger hovers nothing
   isDragging = false;
   dragTarget = null;
   // Reset arrow animation state
@@ -324,6 +343,7 @@ function onMouseUp() {
 }
 
 function onMouseClick(e) {
+  if (e.target !== renderer.domElement) return;
   // Only trigger gallery if it was a click (not a drag)
   if (dragDistance > CONFIG.CLICK_DISTANCE_THRESHOLD) return;
 
@@ -348,8 +368,8 @@ function onMouseClick(e) {
   }
 }
 
-async function launchGallery() {
-    if (galleryGroup) scene.remove(galleryGroup);
+function launchGallery() {
+    if (galleryGroup) { scene.remove(galleryGroup); disposeTree(galleryGroup); }
     galleryGroup = createGallery();
     
     galleryGroup.rotation.set(
@@ -367,26 +387,6 @@ async function launchGallery() {
   
     scene.add(galleryGroup);
     
-    // Add UI buttons - AWAIT async function
-    uiButtons.forEach(btn => scene.remove(btn));
-    uiButtons = await createUIButtons();
-    uiButtons.forEach(btn => scene.add(btn));
-    
-    // Set correct language button opacity based on current language
-    const currentLang = getCurrentLanguage();
-    const englishBtn = uiButtons.find(btn => btn.userData.isEnglishButton);
-    const frenchBtn = uiButtons.find(btn => btn.userData.isFrenchButton);
-    
-    if (englishBtn && frenchBtn) {
-      if (currentLang === 'en') {
-        englishBtn.material.opacity = CONFIG.ENGLISH_BUTTON.OPACITY_ACTIVE;
-        frenchBtn.material.opacity = CONFIG.FRENCH_BUTTON.OPACITY_INACTIVE;
-      } else {
-        englishBtn.material.opacity = CONFIG.ENGLISH_BUTTON.OPACITY_INACTIVE;
-        frenchBtn.material.opacity = CONFIG.FRENCH_BUTTON.OPACITY_ACTIVE;
-      }
-    }
-    
     galleryState = 'OPENING';
     
     const now = Date.now();
@@ -403,10 +403,6 @@ async function launchGallery() {
     galleryState = 'CLOSING';
     cleanupGalleryAnimation();
     
-    // Remove UI buttons when gallery closes
-    uiButtons.forEach(btn => scene.remove(btn));
-    uiButtons = [];
-    
     const now = Date.now();
     if (galleryGroup) {
       galleryGroup.children.forEach(child => {
@@ -415,8 +411,23 @@ async function launchGallery() {
     }
   }
 
+// free graphics memory of removed objects (textures are the big part)
+function disposeTree(root) {
+  root.traverse(o => {
+    o.geometry?.dispose();
+    if (o.material) { o.material.map?.dispose(); o.material.dispose(); }
+  });
+}
+
 function animate() {
   requestAnimationFrame(animate);
+  // nothing to draw while a page (project, about, contact) covers the canvas
+  if (renderer.domElement.style.display === 'none') return;
+
+  const dz = targetDistance() - camera.position.z;
+  if (Math.abs(dz) > 0.01) {
+    camera.position.z += dz * 0.08;
+  }
   const damping = CONFIG.ROTATION_DAMPING;
 
   if (mainObject) {
@@ -486,6 +497,7 @@ function animate() {
       });
       if (allClosed) {
         scene.remove(galleryGroup);
+        disposeTree(galleryGroup);
         galleryGroup = null;
         galleryState = 'CLOSED';
       }
@@ -526,8 +538,28 @@ function animate() {
   renderer.render(scene, camera);
 }
 
+// On narrow screens the camera pulls back while the gallery is open so the whole cube fits the width.
+function targetDistance() {
+  const open = galleryState === 'OPEN' || galleryState === 'OPENING';
+  return open ? CONFIG.CAMERA_DISTANCE * Math.max(1, CONFIG.NARROW_SCREEN_FIT / camera.aspect) : CONFIG.CAMERA_DISTANCE;
+}
+
 function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
+  camera.position.z = targetDistance();
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+}
+// Colour palette for trying logo colours: open the site with ?palette (the hex is shown next to it).
+if (new URLSearchParams(location.search).has('palette')) {
+  const box = document.createElement('label');
+  box.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:60;font:14px system-ui;display:flex;gap:8px;align-items:center';
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.value = CONFIG.OBJECT_COLOR;
+  const hex = document.createElement('span');
+  hex.textContent = input.value;
+  input.oninput = () => { hex.textContent = input.value; logoMaterial?.color.set(input.value); };
+  box.append(input, hex);
+  document.body.appendChild(box);
 }

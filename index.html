@@ -2,26 +2,36 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Léon River's portfolio</title>
+  <meta name="description" content="Portfolio of Léon River Martin-Bergot, French-Canadian product and digital designer, master's student at ENSAAMA Paris." />
+  <meta name="theme-color" content="#ffffff" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Léon River's portfolio" />
+  <meta property="og:description" content="Product and digital design projects by Léon River Martin-Bergot." />
+  <meta property="og:url" content="https://www.neptunhuh.com/" />
+  <meta property="og:image" content="https://www.neptunhuh.com/img/neptun.png" />
+  <link rel="icon" type="image/x-icon" href="./img/neptun.ico" />
 
-  <link rel="stylesheet" href="css/reset.css" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="modulepreload" href="vendor/three.module.min.js" />
 
-  <!-- IMPORT MAP (THIS FIXES EVERYTHING) -->
   <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js"
-    }
-  }
+  { "imports": { "three": "./vendor/three.module.min.js" } }
   </script>
-</head>
-    <link rel="icon" type="image/x-icon" href="./img/neptun.ico">
-    <title>Your Title</title>
 </head>
 
 <body>
-  <canvas id="webgl"></canvas>
+  <canvas id="webgl" aria-label="Interactive 3D logo: click it to open the project gallery"></canvas>
+  <div id="loader" aria-hidden="true"></div>
+
+  <noscript>
+    <div id="fallback">
+      Léon River Martin-Bergot<br />product designer, Paris<br /><br />
+      <a href="mailto:leonmartinbergot@hotmail.com">leonmartinbergot@hotmail.com</a><br />
+      <a href="https://www.instagram.com/neptunhuh/">@neptunhuh</a>
+    </div>
+  </noscript>
 
   <script type="module" src="js/mainScene.js"></script>
 </body>

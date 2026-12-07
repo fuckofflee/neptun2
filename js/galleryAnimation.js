@@ -1,23 +1,37 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js';
+import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { launchCanvasScene } from './imageCanvasScene.js';
 import { launchAboutScene } from './aboutScene.js';
 import { launchContactScene } from './contactScene.js';
 import { getCurrentLanguage, setCurrentLanguage, setOpacityUpdateCallback } from './languageState.js';
 
-let currentClickListener    = null;
-let currentMouseMoveListener = null;
-let inactivityTimeout       = null;
-let onInactivityCallback    = null;
+let listeners = null;
+let menu = null;
+
+// Text menu pinned to the top corners (DOM, same font as the rest of the site).
+function getMenu() {
+  if (menu) return menu;
+  menu = document.createElement('nav');
+  menu.id = 'menu';
+  menu.innerHTML = '<button data-a="about">about</button><button data-a="contact">contact</button>' +
+    '<span class="lang"><button data-a="en">en</button><i>/</i><button data-a="fr">fr</button></span>';
+  menu.addEventListener('pointerdown', e => e.stopPropagation()); // don't orbit the scene from the menu
+  document.body.appendChild(menu);
+  return menu;
+}
+
+let inactivityTimeout = null;
 
 export function cleanupGalleryAnimation() {
-  if (currentClickListener)     window.removeEventListener('click',     currentClickListener);
-  if (currentMouseMoveListener) window.removeEventListener('mousemove', currentMouseMoveListener);
-  if (inactivityTimeout)        clearTimeout(inactivityTimeout);
-  currentClickListener     = null;
-  currentMouseMoveListener = null;
-  inactivityTimeout        = null;
-  onInactivityCallback     = null;
+  if (listeners) {
+    window.removeEventListener('click',       listeners.click);
+    window.removeEventListener('pointermove', listeners.move);
+    window.removeEventListener('pointerdown', listeners.down);
+  }
+  if (inactivityTimeout) clearTimeout(inactivityTimeout);
+  menu?.classList.remove('show');
+  listeners = null;
+  inactivityTimeout = null;
 }
 
 export function setupGalleryAnimation(
@@ -27,122 +41,62 @@ export function setupGalleryAnimation(
   const mouse     = new THREE.Vector2();
   let   isAnimating = false;
 
-  onInactivityCallback = onInactivity;
-
   // ── Inactivity timer ────────────────────────────────────────
   function resetInactivityTimer() {
     if (inactivityTimeout) clearTimeout(inactivityTimeout);
     inactivityTimeout = setTimeout(() => {
-      if (onInactivityCallback) onInactivityCallback();
+      onInactivity();
     }, CONFIG.GALLERY_INACTIVITY_TIMEOUT);
   }
   resetInactivityTimer();
   
-  // ── Language button opacity management ─────────────────────
+  // ── Menu: language highlight + actions ─────────────────────
+  const menuEl = getMenu();
   function updateLanguageButtonOpacity(lang) {
-    const englishBtn = scene.children.find(c => c.userData.isEnglishButton);
-    const frenchBtn = scene.children.find(c => c.userData.isFrenchButton);
-    
-    if (englishBtn && frenchBtn) {
-      if (lang === 'en') {
-        englishBtn.material.opacity = CONFIG.ENGLISH_BUTTON.OPACITY_ACTIVE;
-        frenchBtn.material.opacity = CONFIG.FRENCH_BUTTON.OPACITY_INACTIVE;
-      } else {
-        englishBtn.material.opacity = CONFIG.ENGLISH_BUTTON.OPACITY_INACTIVE;
-        frenchBtn.material.opacity = CONFIG.FRENCH_BUTTON.OPACITY_ACTIVE;
-      }
-      renderer.render(scene, camera);
-    }
+    menuEl.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.a === lang));
   }
-  
-  // Set initial opacity based on current language
   updateLanguageButtonOpacity(getCurrentLanguage());
-  
-  // Register callback for language changes
   setOpacityUpdateCallback(updateLanguageButtonOpacity);
-  
-  // Mousemove handler - only for inactivity timer
-  function onMouseMove(e) {
-    resetInactivityTimer();
-  }
-  
-  currentMouseMoveListener = onMouseMove;
-  window.addEventListener('mousemove', currentMouseMoveListener);
 
-  // ── Click handler ────────────────────────────────────────────
-  if (currentClickListener) window.removeEventListener('click', currentClickListener);
-  currentClickListener = onClick;
-  window.addEventListener('click', currentClickListener);
+  menuEl.onclick = e => {
+    const a = e.target.closest('button')?.dataset.a;
+    if (!a || isAnimating) return;
+    resetInactivityTimer();
+    if (a === 'en' || a === 'fr') { setCurrentLanguage(a); return; }
+    const launch = a === 'about' ? launchAboutScene : launchContactScene;
+    fadeOutAndLaunch(savedAutoRot => launch(renderer, () => restoreGallery(getAllMaterials(), savedAutoRot)));
+  };
+
+  // Listen for taps/clicks (ignoring drags) and any pointer movement (keeps the inactivity timer alive).
+  function attach() {
+    let downX = 0, downY = 0;
+    listeners = {
+      down:  e => { downX = e.clientX; downY = e.clientY; },
+      move:  () => resetInactivityTimer(),
+      click: e => {
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > CONFIG.CLICK_DISTANCE_THRESHOLD) return;
+        onClick(e);
+      },
+    };
+    window.addEventListener('pointerdown', listeners.down);
+    window.addEventListener('pointermove', listeners.move);
+    window.addEventListener('click',       listeners.click);
+    resetInactivityTimer();
+    menuEl.classList.add('show');
+  }
+  attach();
 
   function onClick(e) {
-    if (isAnimating) return;
+    if (isAnimating || e.target !== renderer.domElement) return;
     resetInactivityTimer();
     mouse.x =  (e.clientX / window.innerWidth)  * 2 - 1;
     mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(mouse, camera);
     const hits = raycaster.intersectObjects(scene.children, true); // Check all scene objects including UI buttons
     
-    // Check for English button
-    const englishBtn = hits.find(h => h.object.userData.isEnglishButton)?.object;
-    if (englishBtn) {
-      const current = getCurrentLanguage();
-      if (current !== 'en') {
-        animateButtonClick(englishBtn, () => {
-          setCurrentLanguage('en');
-        });
-      }
-      return;
-    }
-    
-    // Check for French button
-    const frenchBtn = hits.find(h => h.object.userData.isFrenchButton)?.object;
-    if (frenchBtn) {
-      const current = getCurrentLanguage();
-      if (current !== 'fr') {
-        animateButtonClick(frenchBtn, () => {
-          setCurrentLanguage('fr');
-        });
-      }
-      return;
-    }
-    
-    // Check for About button
-    const aboutBtn = hits.find(h => h.object.userData.isAboutButton)?.object;
-    if (aboutBtn) {
-      animateButtonClick(aboutBtn, () => {
-        fadeOutAndLaunch((savedAutoRot) => launchAboutScene(renderer, () => restoreGallery(getAllMaterials(), savedAutoRot)));
-      });
-      return;
-    }
-    
-    // Check for Contact button
-    const contactBtn = hits.find(h => h.object.userData.isContactButton)?.object;
-    if (contactBtn) {
-      animateButtonClick(contactBtn, () => {
-        fadeOutAndLaunch((savedAutoRot) => launchContactScene(renderer, () => restoreGallery(getAllMaterials(), savedAutoRot)));
-      });
-      return;
-    }
-    
     // Check for gallery image
     const target = hits.find(h => h.object.userData.isGalleryImage)?.object;
     if (target) startSequence(target);
-  }
-
-  // Animate button click (squish then release)
-  function animateButtonClick(button, callback) {
-    const clickScale = button.userData.clickScale;
-    
-    // Squish
-    button.scale.set(clickScale, clickScale, 1);
-    renderer.render(scene, camera);
-    
-    // Release after 150ms, then callback
-    setTimeout(() => {
-      button.scale.set(1, 1, 1);
-      renderer.render(scene, camera);
-      if (callback) callback();
-    }, 150);
   }
 
   // Helper to get all materials for fade restoration (including UI buttons)
@@ -178,7 +132,6 @@ export function setupGalleryAnimation(
           allDone = false;
         }
       });
-      renderer.render(scene, camera);
       if (!allDone) {
         requestAnimationFrame(fade);
       } else {
@@ -302,7 +255,6 @@ export function setupGalleryAnimation(
       } else {
         requestAnimationFrame(rotTick);
       }
-      renderer.render(scene, camera);
     }
     requestAnimationFrame(rotTick);
   }
@@ -324,7 +276,6 @@ export function setupGalleryAnimation(
         image.scale.lerp(base, 0.22);
         if (image.scale.x >= base.x - 0.01) bounces++;
       }
-      renderer.render(scene, camera);
       if (bounces < 1) requestAnimationFrame(tick);
       else fadeOut(image, savedAutoRot);
     }
@@ -386,7 +337,6 @@ export function setupGalleryAnimation(
         parseFloat(overlay.style.opacity) + fadeSpeed * 1.5
       ).toString();
 
-      renderer.render(scene, camera);
 
       // Done when selected material(s) are fully gone
       const done = selectedMats.every(m => m.opacity <= 0.01) && selectedFading;
@@ -397,7 +347,6 @@ export function setupGalleryAnimation(
       document.body.removeChild(overlay);
 
       launchCanvasScene(
-        image.material.map?.image?.src ?? '',
         renderer,
         () => restoreGallery(allMats, savedAutoRot),
         image.userData.projectIndex
@@ -415,10 +364,6 @@ export function setupGalleryAnimation(
     renderer.domElement.style.visibility = 'visible';
 
     // Determine target opacity for each material
-    const currentLang = getCurrentLanguage();
-    const englishBtn = scene.children.find(c => c.userData.isEnglishButton);
-    const frenchBtn = scene.children.find(c => c.userData.isFrenchButton);
-    
     // Start all materials at 0, fade in randomly to their correct target opacity
     materials.forEach(m => { m.opacity = 0; });
 
@@ -427,19 +372,12 @@ export function setupGalleryAnimation(
     const speed    = CONFIG.CANVAS_MEDIA_POP_SPEED     ?? 0.12;
 
     materials.forEach(m => {
-      // Determine target opacity for this material
-      let targetOpacity = 1;
-      if (englishBtn && m === englishBtn.material) {
-        targetOpacity = currentLang === 'en' ? CONFIG.ENGLISH_BUTTON.OPACITY_ACTIVE : CONFIG.ENGLISH_BUTTON.OPACITY_INACTIVE;
-      } else if (frenchBtn && m === frenchBtn.material) {
-        targetOpacity = currentLang === 'fr' ? CONFIG.FRENCH_BUTTON.OPACITY_ACTIVE : CONFIG.FRENCH_BUTTON.OPACITY_INACTIVE;
-      }
+      const targetOpacity = 1;
       
       const delay = minDelay + Math.random() * (maxDelay - minDelay);
       setTimeout(() => {
         function fadeIn() {
           m.opacity = Math.min(targetOpacity, m.opacity + speed);
-          renderer.render(scene, camera);
           if (m.opacity < targetOpacity - 0.01) requestAnimationFrame(fadeIn);
         }
         requestAnimationFrame(fadeIn);
@@ -452,9 +390,6 @@ export function setupGalleryAnimation(
 
     isAnimating = false;
 
-    // Re-attach click listener
-    currentClickListener = onClick;
-    window.addEventListener('click', currentClickListener);
-    resetInactivityTimer();
+    attach();
   }
 }

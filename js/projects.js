@@ -38,31 +38,6 @@ export const CONTACT = {
   marginLeft: '20px',
 };
 
-// Global Default Styles (Fallback)
-export const DEFAULT_STYLES = {
-  TITLE: {
-    size: '120px',
-    color: '#ffffffff',
-    letterSpacing: '-10px',
-    marginTop: '-300px',
-    marginLeft: '-7px'
-  },
-  SUBTITLE: {
-    size: '24px',
-    color: '#000000',
-    letterSpacing: '1px',
-    marginTop: '10px',
-    marginBottom: '30px'
-  },
-  TEXT: {
-    size: '16px',
-    color: '#333333',
-    letterSpacing: '0.5px',
-    lineHeight: '1.8',
-    maxWidth: '600px'
-  }
-};
-
 export const PROJECTS = [
   {
     id: 1,
@@ -75,61 +50,61 @@ export const PROJECTS = [
       fr: "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n@stabilis est un stabilisateur pour clous et vis. Il a été conçu à l'origine pour un ami dont la main a été broyée dans un escalator. Après un long processus de guérison, sa main a conservé des problèmes de stabilisation, en particulier lors du bricolage. La forme organique allongée de Stabilis et son aimant intégré permettent à l'utilisateur de maintenir fermement les vis et les clous en position sur n'importe quelle surface tout en protégeant ses mains."
     },
     mediaFiles: [
-      'cover.jpg',
-      'detail1.jpg',
-      'detail2.jpg',
-      'detail3.jpg',
-      'detail4.jpg',
-      'detail5.jpg',
-      'detail6.jpg',
-      'detail7.jpg',
-      'detail8.jpg',
+      'cover.webp',
+      'detail1.webp',
+      'detail2.webp',
+      'detail3.webp',
+      'detail4.webp',
+      'detail5.webp',
+      'detail6.webp',
+      'detail7.webp',
+      'detail8.webp',
     ],
     slides: [
       { 
-        src: './img/project1/detail1.jpg', 
+        src: './img/project1/detail1.webp', 
         text: {
           en: "All the prototypes were hand sculpted using a Dremel.",
           fr: "Tous les prototypes ont été sculptés à la main avec une Dremel."
         }
       },
       { 
-        src: './img/project1/detail2.jpg', 
+        src: './img/project1/detail2.webp', 
         text: {
           en: "First Prototype: too small for regular sized hands, hands are still too close to the hitting/screwing point.",
           fr: "Premier prototype : trop petit pour des mains de taille normale, les mains sont encore trop proches du point de frappe/vissage."
         }
       },
       { 
-        src: './img/project1/detail3.jpg', 
+        src: './img/project1/detail3.webp', 
         text: {
           en: "Second Prototype: needs a fulcrum on the back for more stability.",
           fr: "Deuxième prototype : nécessite un point d'appui à l'arrière pour plus de stabilité."
         }
       },
       { 
-        src: './img/project1/detail4.jpg', 
+        src: './img/project1/detail4.webp', 
         text: {
           en: "Third prototype: back fulcrum is too thin, hands are far enough, magnet is too small for screws.",
           fr: "Troisième prototype : le point d'appui arrière est trop fin, les mains sont assez éloignées, l'aimant est trop petit pour les vis."
         }
       },
       { 
-        src: './img/project1/detail5.jpg', 
+        src: './img/project1/detail5.webp', 
         text: {
           en: "Final prototype: hand slides under easily, magnet is long enough, hand is far enough to be protected from shocks.",
           fr: "Prototype final : la main glisse facilement en dessous, l'aimant est assez long, la main est assez éloignée pour être protégée des chocs."
         }
       },
       { 
-        src: './img/project1/detail6.jpg', 
+        src: './img/project1/detail6.webp', 
         text: {
           en: "Test with an electric drill: pass.",
           fr: "Test avec une perceuse électrique : réussi."
         }
       },
       { 
-        src: './img/project1/detail7.jpg', 
+        src: './img/project1/detail7.webp', 
         text: {
           en: "Test with my friend for whom it was built: pass.",
           fr: "Test avec mon ami pour qui il a été construit : réussi."
@@ -148,12 +123,12 @@ export const PROJECTS = [
       fr: "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n@icewaves est une série de photographies prises sur un lac gelé près de la ville ou je vivais au Canada. L'objectif est de capturer le mouvement dans ce qui semble être un environnement sans vie. C'est aussi ma première tentative en photographie."
     },
     mediaFiles: [
-      'cover.jpg',
-      'detail1.jpg',
-      'detail2.jpg',
-      'detail3.jpg',
-      'detail4.jpg',
-      'detail5.jpg',
+      'cover.webp',
+      'detail1.webp',
+      'detail2.webp',
+      'detail3.webp',
+      'detail4.webp',
+      'detail5.webp',
     ],
   },
   {
@@ -170,8 +145,8 @@ export const PROJECTS = [
       'cover2.mp4',
       'detail1.mp4',
       'detail2.mp4',
-      'detail3.jpg',
-      'detail4.jpg',
+      'detail3.webp',
+      'detail4.webp',
     ],
     slides: [
       { 
@@ -189,14 +164,14 @@ export const PROJECTS = [
         }
       },
       { 
-        src: './img/project3/detail3.jpg', 
+        src: './img/project3/detail3.webp', 
         text: {
           en: "Modelling process of Chief Keef on Blender.",
           fr: "Processus de modélisation de Chief Keef sur Blender."
         }
       },
       { 
-        src: './img/project3/detail4.jpg', 
+        src: './img/project3/detail4.webp', 
         text: {
           en: "Clean render of the finished 3D model on Blender.",
           fr: "Rendu propre du modèle 3D terminé sur Blender."
@@ -216,11 +191,11 @@ export const PROJECTS = [
     },
     mediaFiles: [
       'image1.mp4',
-      'node system.jpg',
+      'node-system.webp',
     ],
     slides: [
       { 
-        src: './img/project4/node system.jpg', 
+        src: './img/project4/node-system.webp', 
         text: {
           en: "Overview of the TouchDesigner node system used to create this video. No editing software was used.",
           fr: "Aperçu du système de nodes TouchDesigner utilisé pour créer cette vidéo. Aucun logiciel de montage n'a été utilisé."
@@ -239,75 +214,75 @@ export const PROJECTS = [
       fr: "\n\n\n\n\n\n\n\n\n\n\n\n\n\nDurant ma deuxième année, j'ai effectué un stage de 3 mois dans une maison d'édition de mobilier française appelée SOLLEN Design, basée à Bordeaux. Pendant cette période, j'ai eu la chance de travailler sur plusieurs projets, tels que repenser les principaux visuels de leur site web, concevoir de nouvelles pièces de mobilier pour compléter une collection déjà existante, ainsi que concevoir et superviser la production d'une toute nouvelle pièce de mobilier. Ce fut une expérience vraiment enrichissante malgré le fait que l'entreprise ait mis le nom d'un autre designer sur mon design de chaise."
     },
     mediaFiles: [
-      'cover.jpg',
-      'detail1.jpg',
-      'detail2.jpg',
-      'detail3.jpg',
-      'detail4.jpg',
-      'detail5.jpg',
-      'detail6.jpg',
-      'detail7.jpg',
-      'detail8.jpg',
+      'cover.webp',
+      'detail1.webp',
+      'detail2.webp',
+      'detail3.webp',
+      'detail4.webp',
+      'detail5.webp',
+      'detail6.webp',
+      'detail7.webp',
+      'detail8.webp',
     ],
     slides: [
       { 
-        src: './img/project5/cover.jpg', 
+        src: './img/project5/cover.webp', 
         text: {
           en: "Ambient 3D scene for the Racine collection. Made on Blender.",
           fr: "Scène 3D d'ambiance pour la collection Racine. Réalisée sur Blender."
         }
       },
       { 
-        src: './img/project5/detail1.jpg', 
+        src: './img/project5/detail1.webp', 
         text: {
           en: "Ambient 3D scene for the Nuage collection. Made on Blender.",
           fr: "Scène 3D d'ambiance pour la collection Nuage. Réalisée sur Blender."
         }
       },
       { 
-        src: './img/project5/detail2.jpg', 
+        src: './img/project5/detail2.webp', 
         text: {
           en: "Chair design for the Racine collection. Made on Blender.",
           fr: "Design de chaise pour la collection Racine. Réalisée sur Blender."
         }
       },
       { 
-        src: './img/project5/detail3.jpg', 
+        src: './img/project5/detail3.webp', 
         text: {
           en: "Barstool design for the Racine collection. Made on Blender.",
           fr: "Design de tabouret de bar pour la collection Racine. Réalisée sur Blender."
         }
       },
       { 
-        src: './img/project5/detail4.jpg', 
+        src: './img/project5/detail4.webp', 
         text: {
           en: "Footrest design for the Racine lounge chair. Made on Blender.",
           fr: "Design de repose-pied pour la chaise lounge Racine. Réalisée sur Blender."
         }
       },
       { 
-        src: './img/project5/detail5.jpg', 
+        src: './img/project5/detail5.webp', 
         text: {
           en: "Raw sketches for the chair design.",
           fr: "Esquisses brutes pour la conception de la chaise."
         }
       },
       { 
-        src: './img/project5/detail6.jpg', 
+        src: './img/project5/detail6.webp', 
         text: {
           en: "Nuage outdoor lounge chair and its footrest that I designed. Made on Blender.",
           fr: "Chaise lounge d'extérieur Nuage et son repose-pied que j'ai designé. Réalisés sur Blender, conçu sur Solidworks."
         }
       },
       { 
-        src: './img/project5/detail7.jpg', 
+        src: './img/project5/detail7.webp', 
         text: {
           en: "Production supervising for the outdoor Nuage footrest at AARC's workshop.",
           fr: "Supervision de production pour le repose-pied Nuage d'extérieur à l'atelier d'AARC."
         }
       },
       { 
-        src: './img/project5/detail8.jpg', 
+        src: './img/project5/detail8.webp', 
         text: {
           en: "Staged picture of me working at SOLLEN's head office.",
           fr: "Photo carrément mise en scène de moi travaillant dans les bureaux de SOLLEN."
@@ -345,46 +320,46 @@ export const PROJECTS = [
       fr: "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n@bare system est un système son conçu pour amplifier la saturation sonore. Il a été fabriqué à partir de pièces d'un système son surround cassé ramassé dans les rues de Paris. Sa structure vide est entièrement faite de tôles et de vis pour modifier la résonance et la saturation du son en vibrant à travers le métal. Des visuels professionnels sont en cours de développement."
     },
     mediaFiles: [
-      'cover2.jpg',
+      'cover2.webp',
       'cover3.mp4',
-      'detail1.jpg',
-      'detail2.jpg',
-      'detail3.jpg',
-      'detail4.jpg',
-      'detail5.jpg',
-      'detail6.jpg',
+      'detail1.webp',
+      'detail2.webp',
+      'detail3.webp',
+      'detail4.webp',
+      'detail5.webp',
+      'detail6.webp',
     ],
     slides: [
       { 
-        src: './img/project7/detail1.jpg', 
+        src: './img/project7/detail1.webp', 
         text: {
           en: "Metalwork in our school workshop.",
           fr: "Travail du métal dans l'atelier de notre école."
         }
       },
       { 
-        src: './img/project7/detail2.jpg', 
+        src: './img/project7/detail2.webp', 
         text: {
           en: "Sohaib Acharoui drilling screw holes into metal sheets.",
           fr: "Sohaib Acharoui perçant des trous de vis dans les tôles."
         }
       },
       { 
-        src: './img/project7/detail3.jpg', 
+        src: './img/project7/detail3.webp', 
         text: {
           en: "Léon River (me) fitting the screws into their sockets.",
           fr: "Léon River (moi) ajustant les vis dans leurs emplacements."
         }
       },
       { 
-        src: './img/project7/detail4.jpg', 
+        src: './img/project7/detail4.webp', 
         text: {
           en: "First prototype to test the dimensions and the sound saturation.",
           fr: "Premier prototype pour tester les dimensions et la saturation sonore."
         }
       },
       { 
-        src: './img/project7/detail6.jpg', 
+        src: './img/project7/detail6.webp', 
         text: {
           en: "Soldering process for the electric system after cutting and sanding all the pieces.",
           fr: "Processus de soudure pour le système électrique après découpe et ponçage de toutes les pièces."

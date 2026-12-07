@@ -1,568 +1,158 @@
 import { CONFIG } from './config.js';
 import { PROJECTS } from './projects.js';
+import { MEDIA_SIZES } from './mediaSizes.js';
 import { getCurrentLanguage } from './languageState.js';
+import { loadFonts, typewriteAll, createOverlay, reducedMotion, make } from './overlayUtils.js';
 
-async function loadFonts() {
-  if (document.getElementById('canvas-fonts')) {
-    // Fonts already added, but wait for them to load
-    await document.fonts.ready;
-    return;
-  }
-  
-  const style = document.createElement('style');
-  style.id = 'canvas-fonts';
-  let css = '';
-  Object.values(CONFIG.FONTS).forEach(f => {
-    css += `@font-face { font-family: '${f.family}'; src: url('${f.path}'); font-weight: ${f.weight || 'normal'}; font-style: ${f.style || 'normal'}; }\n`;
-  });
-  style.innerHTML = css;
-  document.head.appendChild(style);
-  
-  // CRITICAL: Wait for fonts to actually load before continuing
-  await document.fonts.ready;
-}
+const pick = (v, lang) => (v && typeof v === 'object') ? (v[lang] ?? v.en ?? '') : (v ?? '');
+const linkify = text => text.replace(/\n/g, '<br>')
+  .replace(/https?:\/\/[^\s<]+/g, url => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+const rand = (min, max) => min + Math.random() * (max - min);
 
-export async function launchCanvasScene(imageSrc, renderer, onCloseCallback, projectIndex) {
-  await loadFonts(); // WAIT for fonts to load
+export async function launchCanvasScene(renderer, onCloseCallback, projectIndex) {
+  await loadFonts();
 
-  renderer.domElement.style.display    = 'none';
-  renderer.domElement.style.visibility = 'hidden';
-
-  let container = document.getElementById('project-overlay');
-  if (container) {
-    if (container._cleanup) container._cleanup();
-    container.innerHTML = '';
-    container.style.display = 'flex';
-  } else {
-    container = document.createElement('div');
-    container.id = 'project-overlay';
-    document.body.appendChild(container);
-  }
-
-  Object.assign(container.style, {
-    position: 'fixed', top: '0', left: '0',
-    width: '100vw', height: '100vh',
-    zIndex: '100', overflow: 'hidden',
-    display: 'flex', backgroundColor: '#ffffff',
-  });
-
+  const project = PROJECTS[projectIndex] || {};
+  const folder = `${CONFIG.IMAGES_PATH}project${projectIndex + 1}/`;
+  const lang = getCurrentLanguage();
   const cfg = CONFIG.IMAGE_CANVAS;
-  const btnCfg = cfg.CLOSE_BUTTON;
-  const isCentered = btnCfg.POSITION === 'bottom-center';
+  const overlay = createOverlay('project-overlay', '', renderer, onCloseCallback);
 
-  const closeBtn = document.createElement('img');
-  closeBtn.src = btnCfg.IMAGE_PATH;
+  const layout = make('div', 'cnv-layout');
+  const left = make('div', 'cnv-left');
+  const right = make('div', 'cnv-right');
+  const grid = make('div', 'cnv-grid');
 
-  const btnPos = {};
-  switch (btnCfg.POSITION) {
-    case 'bottom-center':
-      btnPos.bottom = btnCfg.OFFSET_Y; btnPos.left = '50%'; break;
-    case 'bottom-left':
-      btnPos.bottom = btnCfg.OFFSET_Y; btnPos.left = btnCfg.OFFSET_X; break;
-    case 'bottom-right':
-      btnPos.bottom = btnCfg.OFFSET_Y; btnPos.right = btnCfg.OFFSET_X; break;
-    case 'top-left':
-      btnPos.top = btnCfg.OFFSET_Y; btnPos.left = btnCfg.OFFSET_X; break;
-    default:
-      btnPos.top = btnCfg.OFFSET_Y; btnPos.right = btnCfg.OFFSET_X;
-  }
+  // ── Left panel: title, description, metadata (typed out one after the other) ──
+  const typed = [];
 
-  Object.assign(closeBtn.style, {
-    position:   'fixed',
-    width:      btnCfg.WIDTH_IDLE,
-    height:     btnCfg.HEIGHT_IDLE,
-    opacity:    btnCfg.OPACITY_IDLE,
-    cursor:     'pointer',
-    zIndex:     btnCfg.Z_INDEX,
-    userSelect: 'none',
-    transition: `width ${btnCfg.TRANSITION}, height ${btnCfg.TRANSITION}, opacity ${btnCfg.TRANSITION}, transform ${btnCfg.TRANSITION}`,
-    transform:  isCentered ? 'translateX(-50%) scale(1)' : 'scale(1)',
-    ...btnPos,
-  });
-
-  closeBtn.addEventListener('mouseenter', () => {
-    closeBtn.style.width   = btnCfg.WIDTH_HOVER;
-    closeBtn.style.height  = btnCfg.HEIGHT_HOVER;
-    closeBtn.style.opacity = btnCfg.OPACITY_HOVER;
-  });
-  closeBtn.addEventListener('mouseleave', () => {
-    closeBtn.style.width   = btnCfg.WIDTH_IDLE;
-    closeBtn.style.height  = btnCfg.HEIGHT_IDLE;
-    closeBtn.style.opacity = btnCfg.OPACITY_IDLE;
-  });
-
-  closeBtn.addEventListener('mousedown', () => {
-    closeBtn.style.transform = isCentered ? `translateX(-50%) scale(${btnCfg.POP_SCALE})` : `scale(${btnCfg.POP_SCALE})`;
-  });
-  closeBtn.addEventListener('mouseup', () => {
-    closeBtn.style.transform = isCentered ? 'translateX(-50%) scale(1)' : 'scale(1)';
-  });
-
-  const doClose = () => {
-    const leftPanel = container.querySelector('div[style*="flex-direction: column"]');
-    const wrappers  = Array.from(container.querySelectorAll('.cnv-right > div > div'));
-    const minDelay  = CONFIG.CANVAS_EXIT_FADE_DELAY_MIN ?? 50;
-    const maxDelay  = CONFIG.CANVAS_EXIT_FADE_DELAY_MAX ?? 400;
-    const speed     = CONFIG.CANVAS_EXIT_FADE_SPEED     ?? 0.12;
-    const allItems  = [...wrappers];
-    if (leftPanel) allItems.push(leftPanel);
-
-    let completed = 0;
-    const onComplete = () => {
-      completed++;
-      if (completed >= allItems.length) {
-        if (container._cleanup) container._cleanup();
-        container.style.display = 'none';
-        container.innerHTML     = '';
-        renderer.domElement.style.display    = 'block';
-        renderer.domElement.style.visibility = 'visible';
-        if (onCloseCallback) onCloseCallback();
-      }
-    };
-
-    allItems.forEach(item => {
-      const delay = minDelay + Math.random() * (maxDelay - minDelay);
-      setTimeout(() => {
-        item.style.transition = 'none';
-        const startOp = parseFloat(getComputedStyle(item).opacity) || 1;
-        function fade() {
-          const current = parseFloat(item.style.opacity || startOp);
-          const next    = Math.max(0, current - speed);
-          item.style.opacity = next.toString();
-          if (next > 0.01) requestAnimationFrame(fade);
-          else onComplete();
-        }
-        requestAnimationFrame(fade);
-      }, delay);
+  const titleWrapper = make('div');
+  titleWrapper.style.marginBottom = '32px';
+  const segments = pick(project.title, lang).split(' | ');
+  cfg.TITLE.PARTS.forEach((part, i) => {
+    if (!segments[i]) return;
+    const span = make('span');
+    Object.assign(span.style, {
+      fontFamily: part.FONT_FAMILY, fontSize: part.FONT_SIZE, fontWeight: part.FONT_WEIGHT,
+      fontStyle: part.FONT_STYLE, color: part.COLOR, letterSpacing: part.LETTER_SPACING,
+      lineHeight: part.LINE_HEIGHT || '1.1', display: part.DISPLAY_BLOCK ? 'block' : 'inline',
     });
-  };
-  closeBtn.addEventListener('click', doClose);
-  container.appendChild(closeBtn);
-
-  const project    = PROJECTS[projectIndex] || {};
-  const folderPath = `${CONFIG.IMAGES_PATH}project${projectIndex + 1}/`;
-  loadMediaAndCreate(container, folderPath, project, doClose);
-}
-
-async function loadMediaAndCreate(container, folderPath, project, closeCallback) {
-  let found = [];
-  if (project.mediaFiles && Array.isArray(project.mediaFiles)) {
-    found = project.mediaFiles.map(f => folderPath + f);
-    const verified = [];
-    for (const path of found) {
-      if (await mediaExists(path)) verified.push(path);
-    }
-    found = verified;
-  } else {
-    const patterns = [
-      'cover.jpg', 'cover.png',
-      ...Array.from({ length: 30 }, (_, i) => `detail${i + 1}.jpg`),
-      ...Array.from({ length: 30 }, (_, i) => `detail${i + 1}.png`),
-      ...Array.from({ length: 30 }, (_, i) => `detail${i + 1}.mp4`),
-      ...Array.from({ length: 30 }, (_, i) => `detail${i + 1}.mov`),
-      ...Array.from({ length: 30 }, (_, i) => `image${i + 1}.jpg`),
-      ...Array.from({ length: 30 }, (_, i) => `image${i + 1}.png`),
-      ...Array.from({ length: 30 }, (_, i) => `image${i + 1}.mp4`),
-      ...Array.from({ length: 30 }, (_, i) => `image${i + 1}.mov`),
-    ];
-    for (const p of patterns) {
-      if (await mediaExists(folderPath + p)) found.push(folderPath + p);
-    }
-  }
-  found.sort();
-
-  const textMap = {};
-  (project.slides || []).forEach(s => {
-    textMap[s.src.split('/').pop()] = s.text || '';
+    titleWrapper.appendChild(span);
+    typed.push({ el: span, text: segments[i] });
   });
+  left.appendChild(titleWrapper);
 
-  const media = found.map(src => ({
-    src,
-    isVideo: src.endsWith('.mov') || src.endsWith('.mp4'),
-    text:    textMap[src.split('/').pop()] || '',
-  }));
-
-  buildLayout(container, media, project, closeCallback);
-}
-
-function mediaExists(url) {
-  return new Promise(resolve => {
-    if (url.endsWith('.mov') || url.endsWith('.mp4')) {
-      const v = document.createElement('video');
-      v.onloadedmetadata = () => resolve(true);
-      v.onerror          = () => resolve(false);
-      v.src = url;
-    } else {
-      const i = new Image();
-      i.onload  = () => resolve(true);
-      i.onerror = () => resolve(false);
-      i.src = url;
-    }
-  });
-}
-
-function buildLayout(container, media, project, closeCallback) {
-  const cfg = CONFIG.IMAGE_CANVAS;
-
-  const noBar = document.createElement('style');
-  noBar.textContent = `
-    .cnv-right::-webkit-scrollbar { display: none; }
-    .cnv-right { scrollbar-width: none; }
-  `;
-  container.appendChild(noBar);
-
-  const layout = document.createElement('div');
-  Object.assign(layout.style, { display: 'flex', width: '100%', height: '100%' });
-
-  // LEFT PANEL
-  const leftPanel = document.createElement('div');
-  Object.assign(leftPanel.style, {
-    width:           cfg.LEFT_PANEL.WIDTH,
-    height:          '100%',
-    backgroundColor: cfg.LEFT_PANEL.BACKGROUND_COLOR,
-    padding:         cfg.LEFT_PANEL.PADDING,
-    overflowY:       'auto',
-    boxSizing:       'border-box',
-    opacity:         '0',
-    display:         'flex',
-    flexDirection:   'column',
-    flexShrink:      '0',
-  });
-
-  const typewriteEls = [];
-  const titleCfg = cfg.LEFT_PANEL.TITLE;
-  if (titleCfg.ENABLED) {
-    const titleWrapper = document.createElement('div');
-    Object.assign(titleWrapper.style, { marginBottom: titleCfg.MARGIN_BOTTOM });
-    const lang = getCurrentLanguage();
-    const titleText = (typeof project.title === 'object') ? (project.title[lang] || project.title.en) : project.title;
-    const segments = (titleText || '').split(' | ');
-    (titleCfg.PARTS || []).forEach((part, i) => {
-      const text = (i < segments.length) ? segments[i] : '';
-      if (!text) return;
-      const span = document.createElement('span');
-      span.dataset.fullText = text;
-      Object.assign(span.style, {
-        fontFamily:    part.FONT_FAMILY,
-        fontSize:      part.FONT_SIZE,
-        fontWeight:    part.FONT_WEIGHT,
-        fontStyle:     part.FONT_STYLE,
-        color:         part.COLOR,
-        letterSpacing: part.LETTER_SPACING,
-        lineHeight:    part.LINE_HEIGHT || '1.1',
-        textTransform: part.TEXT_TRANSFORM || 'none',
-        display:       part.DISPLAY_BLOCK ? 'block' : 'inline',
-      });
-      titleWrapper.appendChild(span);
-      typewriteEls.push(span);
-    });
-    leftPanel.appendChild(titleWrapper);
-  }
-
-  const subCfg = cfg.LEFT_PANEL.SUBTITLE;
-  if (subCfg.ENABLED && project.description) {
-    const el = document.createElement('div');
-    const lang = getCurrentLanguage();
-    const descText = (typeof project.description === 'object') ? (project.description[lang] || project.description.en) : project.description;
-    el.dataset.fullText = descText;
+  const description = pick(project.description, lang).trim();
+  if (description) {
+    const s = cfg.SUBTITLE;
+    const el = make('div', 'cnv-desc');
     Object.assign(el.style, {
-      fontFamily:    subCfg.FONT_FAMILY,
-      fontSize:      subCfg.FONT_SIZE,
-      fontWeight:    subCfg.FONT_WEIGHT,
-      fontStyle:     subCfg.FONT_STYLE,
-      color:         subCfg.COLOR,
-      lineHeight:    subCfg.LINE_HEIGHT,
-      letterSpacing: subCfg.LETTER_SPACING,
-      marginBottom:  subCfg.MARGIN_BOTTOM,
+      fontFamily: s.FONT_FAMILY, fontSize: s.FONT_SIZE, fontWeight: s.FONT_WEIGHT, fontStyle: s.FONT_STYLE,
+      color: s.COLOR, lineHeight: s.LINE_HEIGHT, letterSpacing: s.LETTER_SPACING,
     });
-    leftPanel.appendChild(el);
-    typewriteEls.push(el);
+    left.appendChild(el);
+    typed.push({ el, text: description, final: linkify });
   }
 
-  const metaCfg = cfg.LEFT_PANEL.METADATA;
-  if (metaCfg.ENABLED && project.metadata) {
-    const it = metaCfg.ITEMS;
-    const m  = project.metadata;
-    [
-      [it.DATE,          m.date],
-      [it.CLIENT,        m.client],
-      [it.COLLABORATION, m.collaboration],
-      [it.CATEGORY,      m.category],
-    ].forEach(([itemCfg, value]) => {
-      if (!itemCfg?.ENABLED || !value) return;
-      const el = document.createElement('div');
-      el.dataset.fullText = `${itemCfg.LABEL}: ${value}`;
-      Object.assign(el.style, {
-        fontFamily:    metaCfg.FONT_FAMILY,
-        fontSize:      metaCfg.FONT_SIZE,
-        color:         metaCfg.COLOR,
-        lineHeight:    metaCfg.LINE_HEIGHT,
-        letterSpacing: metaCfg.LETTER_SPACING,
-        marginBottom:  metaCfg.MARGIN_BOTTOM,
-      });
-      leftPanel.appendChild(el);
-      typewriteEls.push(el);
+  const m = cfg.METADATA;
+  Object.entries(cfg.METADATA.LABELS).forEach(([key, label]) => {
+    const value = project.metadata?.[key];
+    if (!value) return;
+    const el = make('div');
+    Object.assign(el.style, {
+      fontFamily: m.FONT_FAMILY, fontSize: m.FONT_SIZE, color: m.COLOR, lineHeight: m.LINE_HEIGHT,
+      letterSpacing: m.LETTER_SPACING, marginBottom: m.MARGIN_BOTTOM,
     });
-  }
-
-  layout.appendChild(leftPanel);
-
-  // RIGHT PANEL
-  const rightPanel = document.createElement('div');
-  rightPanel.className = 'cnv-right';
-  Object.assign(rightPanel.style, {
-    width:           cfg.RIGHT_PANEL.WIDTH,
-    height:          '100%',
-    backgroundColor: cfg.RIGHT_PANEL.BACKGROUND_COLOR,
-    padding:         cfg.RIGHT_PANEL.PADDING,
-    overflowY:       'scroll',
-    boxSizing:       'border-box',
+    left.appendChild(el);
+    typed.push({ el, text: `${label}: ${value}` });
   });
 
-  const mediaColumn = document.createElement('div');
-  Object.assign(mediaColumn.style, {
-    display:       'flex',
-    flexDirection: 'column',
-    alignItems:    'flex-end',
-    paddingTop:    cfg.RIGHT_PANEL.SCROLL_PADDING_TOP,
-    paddingBottom: cfg.RIGHT_PANEL.SCROLL_PADDING_BOTTOM,
-    width:         '100%',
-  });
+  // ── Right panel: media grid ──
+  const captions = {};
+  (project.slides || []).forEach(s => { captions[s.src.split('/').pop()] = pick(s.text, lang); });
 
-  const mediaItems = buildMediaItems(cfg, media, mediaColumn);
+  // Sound on. If the browser still blocks it, play muted and unmute at the next click or key press.
+const blocked = new Set();
+const play = v => v.play().catch(() => { v.muted = true; blocked.add(v); v.play().catch(() => {}); });
+const unmuteBlocked = () => { blocked.forEach(v => { v.muted = false; }); blocked.clear(); };
+overlay.el.addEventListener('pointerdown', unmuteBlocked);
+overlay.el.addEventListener('keydown', unmuteBlocked);
 
-  rightPanel.appendChild(mediaColumn);
-  layout.appendChild(rightPanel);
-  container.appendChild(layout);
+// videos only play while they are on screen (saves bandwidth, CPU and battery)
+  const videoObserver = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) play(e.target); else e.target.pause(); });
+  }, { threshold: 0.25 });
 
-  const onKey = e => { if (e.key === 'Escape') closeCallback(); };
-  document.addEventListener('keydown', onKey);
-  container._cleanup = () => document.removeEventListener('keydown', onKey);
+  const titleText = segments[0] || '';
+  const items = (project.mediaFiles || []).map(file => {
+    const path = folder + file;
+    const size = MEDIA_SIZES[path.replace('./', '')];
+    const caption = captions[file];
+    const isVideo = file.endsWith('.mp4');
 
-  leftPanel.style.transition = 'opacity 0.4s';
-  requestAnimationFrame(() => { leftPanel.style.opacity = '1'; });
-
-  typewriteSequence(typewriteEls, CONFIG.CANVAS_TEXT_TYPEWRITER_SPEED ?? 40, () => {
-    animateMediaIn(mediaItems);
-  });
-}
-
-function typewriteSequence(elements, speed, onDone) {
-  let ci = 0;
-  function next() {
-    if (ci >= elements.length) { if (onDone) onDone(); return; }
-    const el   = elements[ci];
-    const text = el.dataset.fullText || '';
-    let   i    = 0;
-    function tick() {
-      const chunk = text.slice(0, i).replace(/\n/g, '<br>');
-      el.innerHTML = chunk;
-      if (i <= text.length) { i++; setTimeout(tick, speed); }
-      else { ci++; setTimeout(next, speed * 2); }
-    }
-    tick();
-  }
-  setTimeout(next, 200);
-}
-
-function typewriteInto(el, text, twCfg) {
-  if (el._twTimer) clearTimeout(el._twTimer);
-  el.innerHTML = '';
-  if (!text) return;
-  let i = 0;
-  const cur = twCfg.CURSOR ? twCfg.CURSOR_CHAR : '';
-  function tick() {
-    if (i <= text.length) {
-      const chunk = text.slice(0, i).replace(/\n/g, '<br>');
-      el.innerHTML = chunk + (i < text.length ? cur : '');
-      i++;
-      el._twTimer = setTimeout(tick, twCfg.SPEED);
+    const media = make(isVideo ? 'video' : 'img', 'cnv-media');
+    if (size) { media.width = size[0]; media.height = size[1]; } // reserves space: no layout jumps
+    if (isVideo) {
+      media.loop = true;
+      media.playsInline = true;
+      media.preload = 'metadata';
+      media.poster = path.replace(/\.mp4$/, '.poster.webp');
+      media.src = path; // starts playing once the item has popped in (see below)
     } else {
-      el.innerHTML = text.replace(/\n/g, '<br>');
-      el._twTimer = null;
+      media.loading = 'lazy';
+      media.decoding = 'async';
+      media.alt = caption || titleText;
+      media.src = path;
     }
-  }
-  el._twTimer = setTimeout(tick, 60);
-}
+    media.draggable = false;
 
-// COMPLETELY NEW APPROACH - NO WRAPPER TRICKS
-// Each item = inline-block container at right edge
-// Text positioned absolutely to left of container
-// Container width/height = media width/height exactly
-function buildMediaItems(cfg, media, mediaColumn) {
-  const mediaCfg = cfg.RIGHT_PANEL.MEDIA;
-  const itxtCfg  = cfg.IMAGE_TEXT;
-  const spacing  = mediaCfg.SPACING;
-  let   expanded = null;
-  const items    = [];
-
-  media.forEach((mediaData) => {
-    const naturalH = mediaCfg.HEIGHT;
-
-    // Container holds media + text, sized to media dimensions
-    const container = document.createElement('div');
-    Object.assign(container.style, {
-      position:    'relative',
-      display:     'inline-block',
-      marginBottom: `${spacing}px`,
-      marginLeft:   'auto',  // push to right
-      cursor:       mediaCfg.HOVER.CURSOR,
-      opacity:      '0',
-      transform:    'scale(0.65)',
-      transformOrigin: 'right center',
-    });
-
-    let mediaEl;
-    if (mediaData.isVideo) {
-      mediaEl = document.createElement('video');
-      mediaEl.src         = mediaData.src;
-      mediaEl.loop        = cfg.VIDEO.LOOP;
-      mediaEl.muted       = cfg.VIDEO.MUTED;
-      mediaEl.playsInline = true;
-      mediaEl.controls    = cfg.VIDEO.CONTROLS;
-      mediaEl.onloadedmetadata = () => {
-        const w = (mediaEl.videoWidth / mediaEl.videoHeight) * naturalH;
-        mediaEl.style.width  = `${w}px`;
-        mediaEl.style.height = `${naturalH}px`;
-        mediaEl._naturalWidth = w;
-      };
-      mediaEl.onerror = (e) => console.error(`Video load failed: ${mediaData.src}`, e);
-      if (cfg.VIDEO.AUTOPLAY) {
-        mediaEl.autoplay = true;
-        mediaEl.play().catch(() => {});
-      } else if (cfg.VIDEO.HOVER_PLAY) {
-        container.addEventListener('mouseenter', () => mediaEl.play());
-        container.addEventListener('mouseleave', () => mediaEl.pause());
-      }
-    } else {
-      mediaEl = document.createElement('img');
-      mediaEl.src = mediaData.src;
-      mediaEl.onload = () => {
-        const w = (mediaEl.naturalWidth / mediaEl.naturalHeight) * naturalH;
-        mediaEl.style.width  = `${w}px`;
-        mediaEl.style.height = `${naturalH}px`;
-        mediaEl._naturalWidth = w;
-      };
-      mediaEl.onerror = (e) => console.error(`Image load failed: ${mediaData.src}`, e);
+    const item = make('div', 'cnv-item');
+    item.tabIndex = 0;
+    item.setAttribute('role', 'button');
+    item.setAttribute('aria-pressed', 'false');
+    item.appendChild(media);
+    if (caption) {
+      const c = make('div', 'cnv-caption');
+      c.textContent = caption;
+      item.appendChild(c);
     }
-
-    Object.assign(mediaEl.style, {
-      display:         'block',
-      objectFit:       'cover',
-      userSelect:      'none',
-      transformOrigin: 'right center',
-      transition:      `transform ${mediaCfg.HOVER.TRANSITION_DURATION} ease, width ${mediaCfg.EXPAND.TRANSITION_DURATION} ease-in-out, height ${mediaCfg.EXPAND.TRANSITION_DURATION} ease-in-out`,
-    });
-    container.appendChild(mediaEl);
-
-    // Text sticks to LEFT edge of media
-    let textEl = null;
-    if (itxtCfg.ENABLED) {
-      textEl = document.createElement('div');
-      Object.assign(textEl.style, {
-        position:      'absolute',
-        top:           '0',
-        right:         '100%',  // immediately left of media
-        width:         '200px',
-        paddingTop:    itxtCfg.PADDING_TOP,
-        paddingBottom: itxtCfg.PADDING_BOTTOM,
-        paddingLeft:   itxtCfg.PADDING_LEFT,
-        paddingRight:  itxtCfg.PADDING_RIGHT,
-        fontFamily:    itxtCfg.FONT_FAMILY,
-        fontSize:      itxtCfg.FONT_SIZE,
-        fontWeight:    itxtCfg.FONT_WEIGHT,
-        fontStyle:     itxtCfg.FONT_STYLE,
-        color:         itxtCfg.COLOR,
-        lineHeight:    itxtCfg.LINE_HEIGHT,
-        letterSpacing: itxtCfg.LETTER_SPACING,
-        textAlign:     itxtCfg.TEXT_ALIGN,
-        overflow:      'hidden',
-        maxHeight:     '0',
-        opacity:       '0',
-        transition:    `max-height ${mediaCfg.EXPAND.TRANSITION_DURATION} ease, opacity 0.3s ease`,
-      });
-      container.appendChild(textEl);
-    }
-
-    // HOVER - transform only
-    if (mediaCfg.HOVER.ENABLED) {
-      container.addEventListener('mouseenter', () => {
-        if (expanded === container) return;
-        mediaEl.style.transform = `scale(${mediaCfg.HOVER.SCALE})`;
-      });
-      container.addEventListener('mouseleave', () => {
-        if (expanded === container) return;
-        mediaEl.style.transform = 'scale(1)';
-      });
-    }
-
-    // CLICK - change actual size, spacing maintained automatically by marginBottom
-    if (mediaCfg.EXPAND.ENABLED) {
-      container.addEventListener('click', () => {
-        const scale = mediaCfg.EXPAND.SCALE;
-
-        // Collapse previous
-        if (expanded && expanded !== container) {
-          const prevMedia = expanded.querySelector('img, video');
-          const prevW     = prevMedia._naturalWidth;
-          prevMedia.style.transform = 'scale(1)';
-          prevMedia.style.width  = `${prevW}px`;
-          prevMedia.style.height = `${naturalH}px`;
-          const prevText = expanded._textEl;
-          if (prevText) { 
-            prevText.style.maxHeight = '0'; 
-            prevText.style.opacity = '0'; 
-            prevText.innerHTML = ''; 
-          }
-        }
-
-        if (expanded === container) {
-          // Collapse current
-          const w = mediaEl._naturalWidth;
-          mediaEl.style.transform = 'scale(1)';
-          mediaEl.style.width  = `${w}px`;
-          mediaEl.style.height = `${naturalH}px`;
-          if (textEl) { 
-            textEl.style.maxHeight = '0'; 
-            textEl.style.opacity = '0'; 
-            textEl.innerHTML = ''; 
-          }
-          expanded = null;
-        } else {
-          // Expand current
-          const w = mediaEl._naturalWidth;
-          mediaEl.style.transform = 'scale(1)';
-          mediaEl.style.width  = `${w * scale}px`;
-          mediaEl.style.height = `${naturalH * scale}px`;
-          if (textEl && mediaData.text) {
-            const lang = getCurrentLanguage();
-            const textContent = (typeof mediaData.text === 'object') ? (mediaData.text[lang] || mediaData.text.en) : mediaData.text;
-            textEl.style.maxHeight = '400px';
-            textEl.style.opacity   = '1';
-            typewriteInto(textEl, textContent, itxtCfg.TYPEWRITER);
-          }
-          expanded = container;
-        }
-      });
-    }
-
-    container._textEl = textEl;
-    mediaColumn.appendChild(container);
-    items.push(container);
+    grid.appendChild(item);
+    return item;
   });
 
-  return items;
-}
-
-function animateMediaIn(mediaItems) {
-  const minDelay = CONFIG.CANVAS_MEDIA_POP_DELAY_MIN ?? 100;
-  const maxDelay = CONFIG.CANVAS_MEDIA_POP_DELAY_MAX ?? 800;
-  mediaItems.forEach(item => {
-    const delay = minDelay + Math.random() * (maxDelay - minDelay);
-    setTimeout(() => {
-      item.style.transition = 'opacity 0.35s ease, transform 0.45s cubic-bezier(0.34,1.56,0.64,1)';
-      item.style.opacity    = '1';
-      item.style.transform  = 'scale(1)';
-    }, delay);
+  // click: expand to the full width (and unmute a video); only one item is expanded at a time
+  let expanded = null;
+  const setExpanded = (item, open) => {
+    item.classList.toggle('wide', open);
+    item.setAttribute('aria-pressed', String(open));
+    const video = item.querySelector('video');
+    if (video && open) play(video);
+  };
+  items.forEach(item => {
+    const toggle = () => {
+      if (expanded && expanded !== item) setExpanded(expanded, false);
+      const open = !item.classList.contains('wide');
+      setExpanded(item, open);
+      expanded = open ? item : null;
+      if (open) item.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    };
+    item.addEventListener('click', toggle);
+    item.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+    });
   });
+
+  right.appendChild(grid);
+  layout.append(left, right);
+  overlay.el.appendChild(layout);
+
+  // ── Entrance: text fades in and types out, then the media pops in at random times ──
+  requestAnimationFrame(() => left.classList.add('in'));
+
+  typewriteAll(overlay, typed, () => items.forEach(item => overlay.later(() => {
+    item.classList.add('in');
+    const video = item.querySelector('video');
+    if (video) videoObserver.observe(video);
+  }, reducedMotion() ? 0 : rand(CONFIG.CANVAS_MEDIA_POP_DELAY_MIN, CONFIG.CANVAS_MEDIA_POP_DELAY_MAX))));
+  // Exit is handled by createOverlay (smooth crossfade back to the gallery).
 }
